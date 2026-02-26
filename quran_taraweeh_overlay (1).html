@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Qur'an Taraweeh Translation</title>
+<style>
+body {
+  margin: 0;
+  background: transparent;
+  overflow: hidden;
+  font-family: Georgia, serif;
+}
+#hotkeys {
+  position: absolute;
+  top: 2%;
+  width: 100%;
+  text-align: center;
+  font-size: 16px;
+  font-weight: bold;
+  color: #00ffff;
+  text-shadow: 1px 1px 3px rgba(0,0,0,0.8);
+}
+#toggle-btn {
+  position: absolute;
+  top: 5%;
+  right: 2%;
+  padding: 5px 10px;
+  font-size: 14px;
+  background: #333;
+  color: #fff;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+}
+#search-box {
+  position: absolute;
+  top: 5%;
+  left: 2%;
+  padding: 5px;
+  font-size: 14px;
+  width: 80px;
+}
+#surah-info {
+  position: absolute;
+  top: 8%;
+  width: 100%;
+  text-align: center;
+  font-size: 18px;
+  font-weight: bold;
+  color: #FFD700;
+  text-shadow: 1px 1px 4px rgba(0,0,0,0.8);
+}
+#box {
+  position: absolute;
+  bottom: 12%;
+  width: 100%;
+  text-align: center;
+  font-size: 22px;
+  font-weight: bold;
+  color: white;
+  text-shadow: 2px 2px 6px rgba(0,0,0,0.9),0 0 10px rgba(0,0,0,0.7);
+  padding: 0 30px;
+  box-sizing: border-box;
+}
+</style>
+</head>
+<body>
+
+<div id="hotkeys">
+Hotkeys: Arrow Left/Right → Prev/Next Ayah | A → Aameen | K → Takbeer | S → Samia | M → Salaam | U → Imam Supplicates | Q → Back to Qur’an
+</div>
+<input type="text" id="search-box" placeholder="Surah:Ayah">
+<button id="toggle-btn">Toggle Translations</button>
+<div id="surah-info">Loading Qur’an…</div>
+<div id="box">Loading Qur’an…</div>
+
+<script>
+const PHRASES = {
+  aameen:"Aameen.",
+  takbeer:"Allah is the Greatest.",
+  samia:"Allah hears the one who praises Him.",
+  salaam:"Peace and mercy of Allah be upon you.",
+  imam:"The Imam supplicates to the Almighty."
+};
+
+let verses = [];
+let index = 0;
+let mode = "quran";
+let translationsVisible = true;
+let activePhrase = null;
+
+const box = document.getElementById("box");
+const surahInfo = document.getElementById("surah-info");
+const toggleBtn = document.getElementById("toggle-btn");
+const searchBox = document.getElementById("search-box");
+
+// Load Qur’an
+fetch("https://api.alquran.cloud/v1/quran/en.sahih")
+  .then(res => res.json())
+  .then(data => {
+    data.data.surahs.forEach(surah => {
+      surah.ayahs.forEach(ayah => {
+        verses.push({
+          surah: surah.number,
+          surahName: surah.englishName,
+          ayah: ayah.numberInSurah,
+          text: ayah.text
+        });
+      });
+    });
+    // Insert Aameen after Al-Fatihah (1:7)
+    const fatihahEnd = verses.findIndex(v => v.surah === 1 && v.ayah === 7);
+    if(fatihahEnd!==-1){
+      verses.splice(fatihahEnd+1,0,{
+        surah: 1,
+        surahName: "Al-Fatihah",
+        ayah: null,
+        text: PHRASES.aameen
+      });
+    }
+    showVerse(0);
+  })
+  .catch(err=>{console.error(err); surahInfo.textContent="Failed to load Qur’an";});
+
+// Show verse with 500ms blink
+function showVerseBlink(i){
+  if(!translationsVisible) return;
+  mode="quran";
+  activePhrase=null;
+  box.textContent="";
+  surahInfo.textContent="";
+  setTimeout(()=>{
+    const v = verses[i];
+    if(translationsVisible){
+      box.textContent=v.text;
+      surahInfo.textContent=v.ayah===null?"Aameen":`${v.surahName} · Ayah ${v.ayah}`;
+    }
+  },500);
+}
+
+// Normal show (without blink)
+function showVerse(i){
+  index=i;
+  const v=verses[i];
+  box.textContent=translationsVisible?v.text:"";
+  surahInfo.textContent=translationsVisible?(v.ayah===null?"Aameen":`${v.surahName} · Ayah ${v.ayah}`):"";
+}
+
+// Navigation
+function nextAyah(){ activePhrase=null; if(mode==="quran" && index<verses.length-1) { index++; showVerseBlink(index); } }
+function prevAyah(){ activePhrase=null; if(mode==="quran" && index>0) { index--; showVerseBlink(index); } }
+
+// Phrase toggle
+function showPhrase(key){
+  if(activePhrase===key){
+    activePhrase=null;
+    backToQuran();
+  } else {
+    activePhrase=key;
+    box.textContent=PHRASES[key];
+    surahInfo.textContent=key.toUpperCase();
+  }
+}
+
+// Back to Qur’an
+function backToQuran(){
+  const v=verses[index];
+  box.textContent=translationsVisible?v.text:"";
+  surahInfo.textContent=translationsVisible?(v.ayah===null?"Aameen":`${v.surahName} · Ayah ${v.ayah}`):"";
+  mode="quran";
+}
+
+// Toggle translations
+toggleBtn.addEventListener("click",()=>{
+  translationsVisible=!translationsVisible;
+  if(!translationsVisible){box.textContent="";surahInfo.textContent="";}
+  else if(!activePhrase) backToQuran();
+});
+
+// Search jump
+searchBox.addEventListener("keydown", e=>{
+  if(e.key==="Enter"){
+    const val=searchBox.value.trim();
+    const parts=val.split(":");
+    if(parts.length===2){
+      const surahNum=parseInt(parts[0]);
+      const ayahNum=parseInt(parts[1]);
+      const idx=verses.findIndex(v=>v.surah===surahNum && v.ayah===ayahNum);
+      if(idx!==-1){
+        index=idx;
+        showVerseBlink(index);
+        activePhrase=null;
+      }
+    }
+    searchBox.value="";
+  }
+});
+
+// Keyboard
+document.addEventListener("keydown", e=>{
+  if(e.key==="ArrowRight") nextAyah();
+  if(e.key==="ArrowLeft") prevAyah();
+  if(e.key.toLowerCase()==="a") showPhrase("aameen");
+  if(e.key.toLowerCase()==="k") showPhrase("takbeer");
+  if(e.key.toLowerCase()==="s") showPhrase("samia");
+  if(e.key.toLowerCase()==="m") showPhrase("salaam");
+  if(e.key.toLowerCase()==="u") showPhrase("imam");
+  if(e.key.toLowerCase()==="q") backToQuran();
+});
+</script>
+</body>
+</html>
